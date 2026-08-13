@@ -1,0 +1,67 @@
+@model IEnumerable<InventoryManagement.Models.SaleRecordViewModel>
+
+@{
+    ViewData["Title"] = "Sales History";
+}
+
+<h1>Sales History</h1>
+
+<p>
+    <a asp-action="Create"
+       class="btn btn-primary">
+        Create New Sale
+    </a>
+</p>
+
+@if (TempData["SuccessMessage"] is not null)
+{
+    <div class="alert alert-success">
+        @TempData["SuccessMessage"]
+    </div>
+}
+
+@if (!Model.Any())
+{
+    <div class="alert alert-info">
+        No completed sales found.
+    </div>
+}
+else
+{
+    <table class="table table-bordered table-striped">
+        <thead>
+            <tr>
+                <th>Invoice</th>
+                <th>Date</th>
+                <th>Customer</th>
+                <th>Products</th>
+                <th>Units</th>
+                <th>Total</th>
+            </tr>
+        </thead>
+
+        <tbody>
+            @foreach (var sale in Model)
+            {
+                <tr>
+                    <td>
+                        <a asp-action="Details"
+                           asp-route-id="@sale.Id">
+                            @sale.InvoiceNumber
+                        </a>
+                    </td>
+
+                    <td>
+                        @sale.SaleDate.ToString(
+                            "dd MMM yyyy, hh:mm tt")
+                    </td>
+
+                    <td>@sale.CustomerName</td>
+                    <td>@sale.ProductCount</td>
+                    <td>@sale.TotalQuantity</td>
+                    <td>@sale.Total.ToString("C")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}

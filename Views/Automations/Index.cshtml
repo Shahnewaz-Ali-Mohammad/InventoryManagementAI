@@ -1,0 +1,220 @@
+@model InventoryManagement.Models.AutomationsViewModel
+
+@{
+    ViewData["Title"] = "Automations";
+}
+
+<div class="container py-4">
+
+    <div class="mb-4">
+        <h1>Automations</h1>
+
+        <p class="text-muted">
+            Ask the AI Assistant a question automatically on a
+            schedule, and see the results here.
+        </p>
+    </div>
+
+    @if (TempData["AutomationError"] is string error)
+    {
+        <div class="alert alert-danger">@error</div>
+    }
+
+    <div asp-validation-summary="ModelOnly"
+         class="text-danger mb-3">
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body p-4">
+            <h2 class="h5 mb-3">New automation</h2>
+
+            <form asp-controller="Automations"
+                  asp-action="Create"
+                  method="post">
+
+                <div class="mb-3">
+                    <label asp-for="Question" class="form-label">
+                        Question to ask
+                    </label>
+
+                    <textarea asp-for="Question"
+                              class="form-control"
+                              rows="2"
+                              placeholder="e.g. total revenue today">
+                    </textarea>
+
+                    <span asp-validation-for="Question"
+                          class="text-danger">
+                    </span>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label asp-for="ScheduleType"
+                               class="form-label">
+                            Repeat
+                        </label>
+
+                        <select asp-for="ScheduleType"
+                                class="form-select"
+                                id="scheduleType">
+                            <option value="Daily">Daily</option>
+                            <option value="Weekly">Weekly</option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-4" id="dayOfWeekGroup">
+                        <label asp-for="DayOfWeek"
+                               class="form-label">
+                            Day
+                        </label>
+
+                        <select asp-for="DayOfWeek"
+                                class="form-select">
+                            <option value="0">Sunday</option>
+                            <option value="1">Monday</option>
+                            <option value="2">Tuesday</option>
+                            <option value="3">Wednesday</option>
+                            <option value="4">Thursday</option>
+                            <option value="5">Friday</option>
+                            <option value="6">Saturday</option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label asp-for="TimeOfDay"
+                               class="form-label">
+                            Time
+                        </label>
+
+                        <input asp-for="TimeOfDay"
+                               type="time"
+                               class="form-control" />
+
+                        <span asp-validation-for="TimeOfDay"
+                              class="text-danger">
+                        </span>
+                    </div>
+                </div>
+
+                <button type="submit"
+                        class="btn btn-primary mt-3">
+                    Create automation
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <h2 class="h5 mb-3">Your automations</h2>
+
+    @if (Model.Rules.Count == 0)
+    {
+        <p class="text-muted">
+            No automations yet.
+        </p>
+    }
+    else
+    {
+        <div class="table-responsive mb-4">
+            <table class="table table-sm table-bordered bg-white
+                          align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>Question</th>
+                        <th>Schedule</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var rule in Model.Rules)
+                    {
+                        <tr>
+                            <td>@rule.Question</td>
+                            <td>
+                                @if (rule.ScheduleType == "Weekly"
+                                     && rule.DayOfWeek is not null)
+                                {
+                                    @(((DayOfWeek)rule.DayOfWeek.Value)
+                                        .ToString())
+                                    <text>s at </text>
+                                }
+                                else
+                                {
+                                    <text>Every day at </text>
+                                }
+                                @rule.TimeOfDay.ToString(@"hh\:mm")
+                            </td>
+                            <td>
+                                <form asp-controller="Automations"
+                                      asp-action="Delete"
+                                      method="post"
+                                      class="d-inline">
+                                    <input type="hidden"
+                                           name="id"
+                                           value="@rule.Id" />
+
+                                    <button type="submit"
+                                            class="btn btn-sm
+                                                   btn-outline-danger">
+                                        Delete
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <h2 class="h5 mb-3">Recent notifications</h2>
+
+    @if (Model.Notifications.Count == 0)
+    {
+        <p class="text-muted">
+            Nothing has run yet.
+        </p>
+    }
+    else
+    {
+        @foreach (var notification in Model.Notifications)
+        {
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body">
+                    <div class="text-muted small mb-1">
+                        @notification.CreatedAt.ToString(
+                            "yyyy-MM-dd HH:mm")
+                        &mdash; @notification.Question
+                    </div>
+
+                    <div style="white-space: pre-wrap;">
+                        @notification.ResultText
+                    </div>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@section Scripts {
+    <script>
+        const scheduleType =
+            document.getElementById("scheduleType");
+
+        const dayOfWeekGroup =
+            document.getElementById("dayOfWeekGroup");
+
+        function toggleDayOfWeek() {
+            dayOfWeekGroup.style.display =
+                scheduleType.value === "Weekly"
+                    ? ""
+                    : "none";
+        }
+
+        scheduleType.addEventListener(
+            "change",
+            toggleDayOfWeek);
+
+        toggleDayOfWeek();
+    </script>
+}

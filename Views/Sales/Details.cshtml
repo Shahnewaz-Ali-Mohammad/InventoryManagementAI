@@ -1,0 +1,74 @@
+@model InventoryManagement.Models.SaleDetailsViewModel
+
+@{
+    ViewData["Title"] = "Invoice Details";
+}
+
+<h1>Invoice Details</h1>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <p>
+            <strong>Invoice:</strong>
+            @Model.InvoiceNumber
+        </p>
+
+        <p>
+            <strong>Customer:</strong>
+            @Model.CustomerName
+        </p>
+
+        <p>
+            <strong>Date:</strong>
+            @Model.SaleDate.ToString(
+                "dd MMM yyyy, hh:mm tt")
+        </p>
+
+        <table class="table table-bordered">
+            <thead>
+                <tr>
+                    <th>Product</th>
+                    <th>Unit Price</th>
+                    <th>Quantity</th>
+                    <th>Line Total</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                @foreach (var item in Model.Items)
+                {
+                    <tr>
+                        <td>@item.ProductName</td>
+
+                        <td>
+                            @item.UnitPrice.ToString("C")
+                        </td>
+
+                        <td>@item.Quantity</td>
+
+                        <td>
+                            @item.LineTotal.ToString("C")
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <div class="text-end fs-5">
+            <strong>
+                Total: @Model.Total.ToString("C")
+            </strong>
+        </div>
+    </div>
+</div>
+
+<a asp-action="ViewSaleOrders"
+   class="btn btn-secondary">
+    Back
+</a>
+
+<button type="button"
+        onclick="window.print()"
+        class="btn btn-primary">
+    Print
+</button>

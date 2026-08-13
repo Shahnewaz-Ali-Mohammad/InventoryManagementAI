@@ -1,0 +1,375 @@
+@model InventoryManagement.Models.AiChatViewModel
+@using System.Text.RegularExpressions
+
+@{
+    ViewData["Title"] = "AI Assistant";
+
+    // The AI's answer comes back as one dense block of text with no
+    // paragraph breaks, which reads as a wall of text. Split it into
+    // separate sentences/paragraphs so each one gets its own line
+    // and spacing below, instead of everything being crammed
+    // together with pre-wrap on a single block.
+    static List<string> SplitIntoParagraphs(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return [];
+        }
+
+        // If the AI already produced blank-line-separated
+        // paragraphs, respect those as-is.
+        var existingParagraphs =
+            Regex.Split(text.Trim(), @"\r?\n\s*\r?\n")
+                .Select(p => p.Trim())
+                .Where(p => p.Length > 0)
+                .ToList();
+
+        if (existingParagraphs.Count > 1)
+        {
+            return existingParagraphs;
+        }
+
+        // Otherwise fall back to splitting on sentence boundaries,
+        // grouping two sentences per paragraph so related points
+        // stay together while still getting real spacing between
+        // groups of thought.
+        var sentences =
+            Regex.Matches(
+                    text.Trim(),
+                    @"[^.!?]+[.!?]+(\s+|$)")
+                .Select(m => m.Value.Trim())
+                .Where(s => s.Length > 0)
+                .ToList();
+
+        if (sentences.Count == 0)
+        {
+            return [text.Trim()];
+        }
+
+        var grouped = new List<string>();
+
+        for (var i = 0; i < sentences.Count; i += 2)
+        {
+            var group =
+                sentences.Skip(i).Take(2);
+
+            grouped.Add(string.Join(" ", group));
+        }
+
+        return grouped;
+    }
+}
+
+<style>
+    .chat-container {
+        max-width: 900px;
+        margin: 0 auto;
+    }
+
+    .chat-header {
+        margin-bottom: 30px;
+    }
+
+    .chat-header h1 {
+        font-weight: 700;
+    }
+
+    .message {
+        max-width: 85%;
+        padding: 16px 20px;
+        border-radius: 18px;
+        margin-bottom: 18px;
+        line-height: 1.7;
+    }
+
+    .answer-text p {
+        margin: 0 0 14px 0;
+    }
+
+    .answer-text p:last-child {
+        margin-bottom: 0;
+    }
+
+    .user-message {
+        margin-left: auto;
+        color: white;
+        background-color: #0d6efd;
+        border-bottom-right-radius: 5px;
+    }
+
+    .assistant-message {
+        margin-right: auto;
+        background-color: #f1f3f5;
+        border-bottom-left-radius: 5px;
+    }
+
+    .message-title {
+        display: block;
+        font-size: 0.85rem;
+        font-weight: 700;
+        margin-bottom: 7px;
+    }
+
+    .question-box {
+        resize: none;
+        border-radius: 14px;
+    }
+
+    .loading-message {
+        background-color: #f1f3f5;
+        border-radius: 18px;
+        border-bottom-left-radius: 5px;
+        padding: 18px 20px;
+        max-width: 85%;
+    }
+
+    .thinking-dots span {
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        margin: 0 2px;
+        border-radius: 50%;
+        background-color: #6c757d;
+        animation: thinking 1.4s infinite;
+    }
+
+    .thinking-dots span:nth-child(2) {
+        animation-delay: 0.2s;
+    }
+
+    .thinking-dots span:nth-child(3) {
+        animation-delay: 0.4s;
+    }
+
+    @@keyframes thinking {
+        0%, 60%, 100% {
+            transform: translateY(0);
+            opacity: 0.4;
+        }
+
+        30% {
+            transform: translateY(-6px);
+            opacity: 1;
+        }
+    }
+</style>
+
+<div class="chat-container py-4">
+
+    <div class="chat-header">
+        <h1>AI Assistant</h1>
+
+        <p class="text-muted">
+            
+        </p>
+    </div>
+
+    <div asp-validation-summary="ModelOnly"
+         class="text-danger mb-3">
+    </div>
+
+    <!-- Full message thread for this session -->
+@foreach (var turn in Model.History)
+{
+    <div class="message user-message">
+        <span class="message-title">
+            You
+        </span>
+
+        @turn.Question
+    </div>
+
+    <div class="message assistant-message"
+         style="max-width: 100%;">
+        <span class="message-title">
+            AI Assistant
+        </span>
+
+        <div class="answer-text">
+            @foreach (var paragraph in SplitIntoParagraphs(turn.Answer))
+            {
+                <p>@paragraph</p>
+            }
+        </div>
+
+        @if (turn.Columns is { Count: > 0 }
+             && turn.Rows is { Count: > 0 })
+        {
+            <div class="table-responsive mt-3">
+                <table class="table table-sm table-striped
+                              table-bordered bg-white">
+                    <thead>
+                        <tr>
+                            @foreach (var column in turn.Columns)
+                            {
+                                <th>@column</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in turn.Rows)
+                        {
+                            <tr>
+                                @foreach (var cell in row)
+                                {
+                                    <td>@cell</td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (turn.Truncated)
+            {
+                <p class="text-muted small mb-0">
+                    Showing the first @turn.Rows.Count rows only.
+                    The full result was larger.
+                </p>
+            }
+        }
+    </div>
+}
+
+    <!-- Loading message -->
+    <div id="loading-message"
+         class="loading-message d-none mb-4"
+         aria-live="polite">
+
+        <div class="d-flex align-items-center gap-3">
+            <div class="spinner-border spinner-border-sm
+                        text-primary"
+                 role="status">
+            </div>
+
+            <div>
+                <strong>
+                    AI Assistant is working
+                </strong>
+
+                <div class="text-muted small mt-1">
+                    AI is analysing your question
+
+                    <span class="thinking-dots ms-1">
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Question form -->
+    <div class="card border-0 shadow-sm mt-4">
+        <div class="card-body p-4">
+
+            <form asp-controller="AiChat"
+                  asp-action="Index"
+                  method="post"
+                  id="chat-form">
+
+                <div class="mb-3">
+                    <label asp-for="Question"
+                           class="form-label fw-semibold">
+                        Ask a question
+                    </label>
+
+                    <textarea asp-for="Question"
+                              class="form-control question-box"
+                              rows="4"
+                              placeholder="Ask anything">
+                    </textarea>
+
+                    <span asp-validation-for="Question"
+                          class="text-danger">
+                    </span>
+                </div>
+
+                <div class="d-flex gap-2">
+                    <button type="submit"
+                            id="ask-button"
+                            class="btn btn-primary px-4">
+
+                        <span id="button-spinner"
+                              class="spinner-border
+                                     spinner-border-sm
+                                     d-none me-2"
+                              aria-hidden="true">
+                        </span>
+
+                        <span id="button-text">
+                            Ask AI
+                        </span>
+                    </button>
+
+                    <a asp-controller="AiChat"
+                       asp-action="Clear"
+                       id="clear-button"
+                       class="btn btn-outline-secondary">
+                        Clear
+                    </a>
+                </div>
+
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @{
+        await Html.RenderPartialAsync(
+            "_ValidationScriptsPartial");
+    }
+
+    <script>
+        const chatForm =
+            document.getElementById("chat-form");
+
+        const questionInput =
+            document.getElementById("Question");
+
+        const askButton =
+            document.getElementById("ask-button");
+
+        const buttonSpinner =
+            document.getElementById("button-spinner");
+
+        const buttonText =
+            document.getElementById("button-text");
+
+        const loadingMessage =
+            document.getElementById("loading-message");
+
+        const clearButton =
+            document.getElementById("clear-button");
+
+        chatForm.addEventListener(
+            "submit",
+            () => {
+                // Do not show loading for an empty question
+                if (!questionInput.value.trim()) {
+                    return;
+                }
+
+                // Prevent clicking Ask AI repeatedly
+                askButton.disabled = true;
+
+                clearButton.classList.add("disabled");
+
+                // Change button appearance
+                buttonSpinner.classList.remove("d-none");
+
+                buttonText.textContent =
+                    "Generating reply...";
+
+                // Show the loading message
+                loadingMessage.classList.remove("d-none");
+
+                loadingMessage.scrollIntoView({
+                    behavior: "smooth",
+                    block: "center"
+                });
+            });
+    </script>
+}

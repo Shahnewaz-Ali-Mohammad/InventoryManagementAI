@@ -1,0 +1,403 @@
+@model InventoryManagement.Models.DatabaseTableViewModel
+
+@{
+    ViewData["Title"] = "Database Tables";
+
+    // Short-by-nature columns (ids, flags, counts, timestamps) get
+    // pinned to a narrow fixed width instead of being stretched out
+    // to match the long text columns.
+    //
+    // Medium columns (the raw/normalized question) are free text
+    // but realistically short — a sentence or two — so they get a
+    // capped width without needing a scroll.
+    //
+    // Wide columns (answer, generated SQL, errors) can be long
+    // paragraphs. They get the most width AND a capped cell height
+    // with an internal scrollbar, so one long answer doesn't blow
+    // the whole row out to full-page height — the rest of the row
+    // stays readable and you scroll just that cell to see the rest.
+    var mediumColumns = new HashSet<string>(
+        StringComparer.OrdinalIgnoreCase)
+    {
+        "Question",
+        "NormalizedQuestion"
+    };
+
+    var wideColumns = new HashSet<string>(
+        StringComparer.OrdinalIgnoreCase)
+    {
+        "Answer",
+        "GeneratedSql",
+        "ErrorMessage",
+        "Description",
+        "Notes"
+    };
+
+    string ColumnClass(string column) =>
+        wideColumns.Contains(column)
+            ? "col-wide"
+            : mediumColumns.Contains(column)
+                ? "col-medium"
+                : "col-narrow";
+}
+
+<style>
+    .db-table {
+        table-layout: fixed;
+        width: 100%;
+    }
+
+    /* Short-by-nature columns (Id, HitCount, flags, dates, etc.).
+       Narrower than the text columns, but they wrap onto a second
+       line instead of being cut off with "..." — a header like
+       "NormalizedIntent" or a full timestamp needs to actually be
+       readable, not just narrow. */
+    .db-table col.col-narrow {
+        width: 120px;
+    }
+
+    .db-table th.col-narrow,
+    .db-table td.col-narrow {
+        white-space: normal;
+        word-break: break-word;
+        overflow-wrap: anywhere;
+    }
+
+    /* Question text — free text, but normally short. Wraps to a
+       couple of lines instead of stretching the whole row. */
+    .db-table col.col-medium {
+        width: 160px;
+    }
+
+    .db-table th.col-medium,
+    .db-table td.col-medium {
+        white-space: normal;
+        word-break: break-word;
+    }
+
+    /* Long free-text columns (answer/SQL/error) are what people are
+       actually here to read, so each one gets a generous fixed
+       width instead of splitting whatever space happens to be left
+       over. The table becomes wider than the page and scrolls
+       horizontally (table-responsive below already handles that) —
+       that trade-off is worth it so these columns aren't squeezed. */
+    .db-table col.col-wide {
+        width: 480px;
+    }
+
+    .db-table th.col-wide,
+    .db-table td.col-wide {
+        white-space: normal;
+        word-break: break-word;
+    }
+
+    /* The td itself stays a normal table cell (so column alignment
+       across the row is never disturbed); the height cap and
+       scrollbar live on this inner wrapper instead. Taller than
+       before so more of a long answer is visible before you need
+       to scroll within the cell. */
+    .db-table td.col-wide .cell-clamp {
+        max-height: 260px;
+        overflow-y: auto;
+        padding: 4px 2px;
+        line-height: 1.6;
+    }
+</style>
+
+<div class="container py-4">
+
+    <div class="mb-4">
+        <h1>Database Tables</h1>
+
+        <p class="text-muted">
+            Select a table to view its records.
+            This page is read-only.
+        </p>
+    </div>
+
+    <form asp-controller="DatabaseBrowser"
+          asp-action="Index"
+          method="get"
+          class="row g-3 align-items-end mb-4">
+
+        <div class="col-md-6">
+            <label for="table"
+                   class="form-label fw-semibold">
+                Select table
+            </label>
+
+            <select id="table"
+                    name="table"
+                    class="form-select">
+
+                <option value="">
+                    -- Select a table --
+                </option>
+
+                @foreach (var table in Model.Tables)
+                {
+                    if (table.FullName ==
+                        Model.SelectedTable)
+                    {
+                        <option value="@table.FullName"
+                                selected>
+                            @table.FullName
+                        </option>
+                    }
+                    else
+                    {
+                        <option value="@table.FullName">
+                            @table.FullName
+                        </option>
+                    }
+                }
+            </select>
+        </div>
+
+        <div class="col-md-auto">
+            <button type="submit"
+                    class="btn btn-primary">
+                View Table
+            </button>
+        </div>
+    </form>
+
+    @if (!string.IsNullOrWhiteSpace(
+            Model.SelectedTable))
+    {
+        <div class="d-flex
+                    justify-content-between
+                    align-items-center
+                    mb-3">
+
+            <div>
+                <h2 class="h4 mb-1">
+                    @Model.SelectedTable
+                </h2>
+
+                <div class="text-muted">
+                    @Model.TotalRows total rows
+                </div>
+            </div>
+
+            @if (Model.TotalPages > 0)
+            {
+                <div class="text-muted">
+                    Page @Model.CurrentPage
+                    of @Model.TotalPages
+                </div>
+            }
+        </div>
+
+        @if (Model.Rows.Count == 0)
+        {
+            <div class="alert alert-info">
+                This table contains no rows.
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table
+                              table-striped
+                              table-bordered
+                              table-hover
+                              align-middle db-table">
+
+                    <colgroup>
+                        @foreach (
+                            var column
+                            in Model.Columns)
+                        {
+                            <col class="@ColumnClass(column)" />
+                        }
+                    </colgroup>
+
+                    <thead class="table-dark">
+                        <tr>
+                            @foreach (
+                                var column
+                                in Model.Columns)
+                            {
+                                <th scope="col"
+                                    class="@ColumnClass(column)">
+                                    @column
+                                </th>
+                            }
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        @foreach (var row in Model.Rows)
+                        {
+                            <tr>
+                                @foreach (
+                                    var column
+                                    in Model.Columns)
+                                {
+                                    row.TryGetValue(
+                                        column,
+                                        out var value);
+
+                                    <td class="@ColumnClass(column)">
+                                        <div class="cell-clamp">
+                                            @if (value is null
+                                                || value is DBNull)
+                                            {
+                                                <span class="text-muted">
+                                                    NULL
+                                                </span>
+                                            }
+                                            else if (value is DateTime date)
+                                            {
+                                                @date.ToString(
+                                                    "yyyy-MM-dd HH:mm:ss")
+                                            }
+                                            else if (value is bool boolean)
+                                            {
+                                                @(boolean ? "Yes" : "No")
+                                            }
+                                            else if (value is byte[] bytes)
+                                            {
+                                                <span>
+                                                    Binary data
+                                                    (@bytes.Length bytes)
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                @value
+                                            }
+                                        </div>
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (Model.TotalPages > 1)
+            {
+                var startPage =
+                    Math.Max(
+                        1,
+                        Model.CurrentPage - 4);
+
+                var endPage =
+                    Math.Min(
+                        Model.TotalPages,
+                        startPage + 9);
+
+                startPage =
+                    Math.Max(
+                        1,
+                        endPage - 9);
+
+                <nav aria-label="Table pagination">
+                    <ul class="pagination
+                               flex-wrap
+                               justify-content-center">
+
+                        <li class="page-item
+                            @(Model.CurrentPage == 1
+                                ? "disabled"
+                                : "")">
+
+                            <a class="page-link"
+                               asp-controller="DatabaseBrowser"
+                               asp-action="Index"
+                               asp-route-table="@Model.SelectedTable"
+                               asp-route-page="@(Model.CurrentPage - 1)">
+                                Previous
+                            </a>
+                        </li>
+
+                        @if (startPage > 1)
+                        {
+                            <li class="page-item">
+                                <a class="page-link"
+                                   asp-controller="DatabaseBrowser"
+                                   asp-action="Index"
+                                   asp-route-table="@Model.SelectedTable"
+                                   asp-route-page="1">
+                                    1
+                                </a>
+                            </li>
+
+                            @if (startPage > 2)
+                            {
+                                <li class="page-item disabled">
+                                    <span class="page-link">
+                                        ...
+                                    </span>
+                                </li>
+                            }
+                        }
+
+                        @for (
+                            var pageNumber = startPage;
+                            pageNumber <= endPage;
+                            pageNumber++)
+                        {
+                            <li class="page-item
+                                @(pageNumber ==
+                                  Model.CurrentPage
+                                    ? "active"
+                                    : "")">
+
+                                <a class="page-link"
+                                   asp-controller="DatabaseBrowser"
+                                   asp-action="Index"
+                                   asp-route-table="@Model.SelectedTable"
+                                   asp-route-page="@pageNumber">
+                                    @pageNumber
+                                </a>
+                            </li>
+                        }
+
+                        @if (endPage < Model.TotalPages)
+                        {
+                            @if (endPage <
+                                 Model.TotalPages - 1)
+                            {
+                                <li class="page-item disabled">
+                                    <span class="page-link">
+                                        ...
+                                    </span>
+                                </li>
+                            }
+
+                            <li class="page-item">
+                                <a class="page-link"
+                                   asp-controller="DatabaseBrowser"
+                                   asp-action="Index"
+                                   asp-route-table="@Model.SelectedTable"
+                                   asp-route-page="@Model.TotalPages">
+                                    @Model.TotalPages
+                                </a>
+                            </li>
+                        }
+
+                        <li class="page-item
+                            @(Model.CurrentPage ==
+                              Model.TotalPages
+                                ? "disabled"
+                                : "")">
+
+                            <a class="page-link"
+                               asp-controller="DatabaseBrowser"
+                               asp-action="Index"
+                               asp-route-table="@Model.SelectedTable"
+                               asp-route-page="@(Model.CurrentPage + 1)">
+                                Next
+                            </a>
+                        </li>
+
+                    </ul>
+                </nav>
+            }
+        }
+    }
+
+</div>

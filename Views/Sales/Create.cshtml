@@ -1,0 +1,418 @@
+@using System.Text.Json
+@model InventoryManagement.Models.CreateSaleViewModel
+
+@{
+    ViewData["Title"] = "Create Sale";
+
+    var jsonOptions = new JsonSerializerOptions
+    {
+        PropertyNamingPolicy =
+            JsonNamingPolicy.CamelCase
+    };
+
+    var productsJson =
+        JsonSerializer.Serialize(
+            Model.AvailableProducts,
+            jsonOptions);
+
+    var itemsJson =
+        JsonSerializer.Serialize(
+            Model.Items,
+            jsonOptions);
+}
+
+<h1>Create New Sale</h1>
+
+<hr />
+
+<form asp-controller="Sales"
+      asp-action="Create"
+      method="post"
+      id="sale-form">
+
+    <div asp-validation-summary="ModelOnly"
+         class="text-danger mb-3">
+    </div>
+
+    <!-- Customer -->
+    <div class="mb-4">
+        <label asp-for="CustomerName"
+               class="form-label">
+            Customer Name
+        </label>
+
+        <input asp-for="CustomerName"
+               class="form-control"
+               placeholder="Optional customer name" />
+
+        <span asp-validation-for="CustomerName"
+              class="text-danger">
+        </span>
+    </div>
+
+    <!-- Add Product -->
+    <div class="card mb-4">
+        <div class="card-header">
+            Add Product
+        </div>
+
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-7">
+                    <label for="product-select"
+                           class="form-label">
+                        Product
+                    </label>
+
+                    <select id="product-select"
+                            class="form-select">
+
+                        <option value="">
+                            Select a product
+                        </option>
+
+                        @foreach (
+                            var product
+                            in Model.AvailableProducts)
+                        {
+                            <option value="@product.Id">
+                                @product.Name —
+                                @product.Price.ToString("C") 
+                            
+                            </option>
+                        }
+                    </select>
+                </div>
+
+                <div class="col-md-3">
+                    <label for="product-quantity"
+                           class="form-label">
+                        Quantity
+                    </label>
+
+                    <input id="product-quantity"
+                           type="number"
+                           min="1"
+                           value="1"
+                           class="form-control" />
+                </div>
+
+                <div class="col-md-2 d-flex align-items-end">
+                    <button type="button"
+                            id="add-product"
+                            class="btn btn-primary w-100">
+                        Add Product
+                    </button>
+                </div>
+            </div>
+
+            <div id="product-error"
+                 class="text-danger mt-2">
+            </div>
+        </div>
+    </div>
+
+    <!-- Selected products -->
+    <h3>Products Added to Sale</h3>
+
+    <table class="table table-bordered">
+        <thead>
+            <tr>
+                <th>Product</th>
+                <th>Unit Price</th>
+                <th>Quantity</th>
+                <th>Line Total</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+
+        <tbody id="sale-items">
+        </tbody>
+    </table>
+
+    <div id="empty-message"
+         class="alert alert-info">
+        No products have been added.
+    </div>
+
+    <!-- Inputs submitted to controller -->
+    <div id="hidden-inputs">
+    </div>
+
+    <!-- Total -->
+    <div class="text-end fs-5 mb-4">
+        <strong>
+            Total:
+            <span id="sale-total">0.00</span>
+        </strong>
+    </div>
+
+    <!-- Form buttons -->
+    <button type="submit"
+            class="btn btn-success">
+        Complete Sale
+    </button>
+
+    <a asp-controller="Sales"
+       asp-action="Index"
+       class="btn btn-secondary">
+        Cancel
+    </a>
+</form>
+
+@section Scripts {
+    @{
+        await Html.RenderPartialAsync(
+            "_ValidationScriptsPartial");
+    }
+
+    <script>
+        // Products supplied by the controller
+        const products = @Html.Raw(productsJson);
+
+        // Products currently selected for this sale
+        let items = @Html.Raw(itemsJson);
+
+        // Connect JavaScript to HTML elements
+        const productSelect =
+            document.getElementById(
+                "product-select");
+
+        const quantityInput =
+            document.getElementById(
+                "product-quantity");
+
+        const addButton =
+            document.getElementById(
+                "add-product");
+
+        const itemTable =
+            document.getElementById(
+                "sale-items");
+
+        const hiddenInputs =
+            document.getElementById(
+                "hidden-inputs");
+
+        const totalElement =
+            document.getElementById(
+                "sale-total");
+
+        const errorElement =
+            document.getElementById(
+                "product-error");
+
+        const emptyMessage =
+            document.getElementById(
+                "empty-message");
+
+        const saleForm =
+            document.getElementById(
+                "sale-form");
+
+        // Find complete product information by ID
+        function findProduct(productId) {
+            return products.find(
+                product =>
+                    product.id === productId);
+        }
+
+        // Display selected products in the table
+        function renderItems() {
+            itemTable.innerHTML = "";
+            hiddenInputs.innerHTML = "";
+
+            let saleTotal = 0;
+
+            emptyMessage.style.display =
+                items.length === 0
+                    ? "block"
+                    : "none";
+
+            items.forEach((item, index) => {
+                const product =
+                    findProduct(item.productId);
+
+                if (!product) {
+                    return;
+                }
+
+                const lineTotal =
+                    product.price * item.quantity;
+
+                saleTotal += lineTotal;
+
+                const row =
+                    document.createElement("tr");
+
+                row.innerHTML = `
+                    <td>
+                        ${product.name}
+                    </td>
+
+                    <td>
+                        ${product.price.toFixed(2)}
+                    </td>
+
+                    <td>
+                        ${item.quantity}
+                    </td>
+
+                    <td>
+                        ${lineTotal.toFixed(2)}
+                    </td>
+
+                    <td>
+                        <button type="button"
+                                class="btn btn-danger btn-sm"
+                                data-index="${index}">
+                            Remove
+                        </button>
+                    </td>
+                `;
+
+                itemTable.appendChild(row);
+
+                // Hidden ProductId input
+                const productInput =
+                    document.createElement("input");
+
+                productInput.type = "hidden";
+
+                productInput.name =
+                    `Items[${index}].ProductId`;
+
+                productInput.value =
+                    item.productId;
+
+                // Hidden Quantity input
+                const quantityHiddenInput =
+                    document.createElement("input");
+
+                quantityHiddenInput.type = "hidden";
+
+                quantityHiddenInput.name =
+                    `Items[${index}].Quantity`;
+
+                quantityHiddenInput.value =
+                    item.quantity;
+
+                hiddenInputs.appendChild(
+                    productInput);
+
+                hiddenInputs.appendChild(
+                    quantityHiddenInput);
+            });
+
+            totalElement.textContent =
+                saleTotal.toFixed(2);
+        }
+
+
+productSelect.addEventListener(
+    "change",
+    () => {
+        errorElement.textContent = "";
+    });
+        // Add selected product
+        addButton.addEventListener(
+            "click",
+            () => {
+                errorElement.textContent = "";
+
+                const productId =
+                    Number(productSelect.value);
+
+                const quantity =
+                    Number(quantityInput.value);
+
+                const product =
+                    findProduct(productId);
+
+                if (!product) {
+                    errorElement.textContent =
+                        "Please select a product.";
+
+                    return;
+                }
+
+                if (!Number.isInteger(quantity)
+                    || quantity < 1) {
+                    errorElement.textContent =
+                        "Quantity must be greater than zero.";
+
+                    return;
+                }
+
+                const existingItem =
+                    items.find(item =>
+                        item.productId === productId);
+ const unitsLeft = product.quantity - (existingItem ? existingItem.quantity : 0); 
+                const existingQuantity =
+                    existingItem
+                        ? existingItem.quantity
+                        : 0;
+
+                if (existingQuantity + quantity
+                    > product.quantity) {
+                    errorElement.textContent =
+                        `Only ${unitsLeft} ` +
+                        "units are remaining for sell.";
+
+                    return;
+                }
+
+                if (existingItem) {
+                    existingItem.quantity +=
+                        quantity;
+                }
+                else {
+                    items.push({
+                        productId: productId,
+                        quantity: quantity
+                    });
+                }
+
+                productSelect.value = "";
+                quantityInput.value = "1";
+
+                renderItems();
+            });
+
+        // Remove a selected product
+        itemTable.addEventListener(
+            "click",
+            event => {
+                const removeButton =
+                    event.target.closest(
+                        "button[data-index]");
+
+                if (!removeButton) {
+                    return;
+                }
+
+                const index =
+                    Number(
+                        removeButton.dataset.index);
+
+                items.splice(index, 1);
+
+                renderItems();
+            });
+
+        // Stop an empty sale from being submitted
+        saleForm.addEventListener(
+            "submit",
+            event => {
+                if (items.length === 0) {
+                    event.preventDefault();
+
+                    errorElement.textContent =
+                        "Add at least one product.";
+                }
+            });
+
+        // Render existing items when page loads
+        renderItems();
+    </script>
+}
